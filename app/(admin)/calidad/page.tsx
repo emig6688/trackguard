@@ -1,11 +1,13 @@
 import Link from "next/link";
-import { requireEmpresa } from "@/lib/permisos";
+import { requireEmpresa, ROLES_CALIDAD } from "@/lib/permisos";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ConexionBadge } from "@/components/calidad/conexion-badge";
 import { formatearFechaHora } from "@/lib/fecha";
+import { estadoConexion } from "@/lib/telemetria-frio";
 
 export default async function CalidadPage() {
-  const { prisma } = await requireEmpresa(["ADMIN", "ENCARGADO_MANTENIMIENTO", "GERENTE"]);
+  const { user, prisma } = await requireEmpresa(ROLES_CALIDAD);
 
   const vehiculos = await prisma.vehiculo.findMany({
     where: { tieneSensorFrio: true, eliminadoEn: null },
@@ -19,7 +21,7 @@ export default async function CalidadPage() {
   // orderBy) en vez de traer todo el historial: la flota es chica (piloto de
   // 1-2 vehículos primero), no hace falta optimizar esto a una sola query
   // todavía.
-  const [ultimasLecturas, alertasAbiertas] = await Promise.all([
+  const [ultimasLecturas, alertasAbiertas, empresa] = await Promise.all([
     Promise.all(
       vehiculos.map((v) =>
         prisma.lecturaFrio.findFirst({ where: { vehiculoId: v.id }, orderBy: { fechaHora: "desc" } })
@@ -29,6 +31,10 @@ export default async function CalidadPage() {
       where: { vehiculoId: { in: vehiculos.map((v) => v.id) }, resuelta: false },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.empresa.findUniqueOrThrow({
+      where: { id: user.empresaId! },
+      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true },
+    }),
   ]);
   const ultimaLecturaPorVehiculo = new Map(vehiculos.map((v, i) => [v.id, ultimasLecturas[i]]));
   const alertasPorVehiculo = new Map<string, typeof alertasAbiertas>();
@@ -37,6 +43,8 @@ export default async function CalidadPage() {
     lista.push(a);
     alertasPorVehiculo.set(a.vehiculoId, lista);
   }
+  const minimo = empresa.temperaturaMinimaFrio?.toNumber() ?? null;
+  const maximo = empresa.temperaturaMaximaFrio?.toNumber() ?? null;
 
   return (
     <div className="space-y-6">
@@ -44,6 +52,12 @@ export default async function CalidadPage() {
         <h1 className="text-2xl font-semibold">Calidad</h1>
         <p className="text-sm text-muted-foreground">
           Temperatura y estado del equipo de frío de los vehículos con sensor Rinho instalado.
+          {(minimo != null || maximo != null) && (
+            <>
+              {" "}
+              Rango permitido: {minimo ?? "sin mínimo"}° a {maximo ?? "sin máximo"}°.
+            </>
+          )}
         </p>
       </div>
 
@@ -66,12 +80,19 @@ export default async function CalidadPage() {
             const lectura = ultimaLecturaPorVehiculo.get(v.id) ?? null;
             const alertas = alertasPorVehiculo.get(v.id) ?? [];
             const sinSensorActivo = !v.sensorFrio?.activo;
+            const conexion = estadoConexion(v.sensorFrio?.ultimaLecturaEn ?? null);
+            const fueraDeRango =
+              lectura?.temperatura != null &&
+              ((minimo != null && lectura.temperatura.toNumber() < minimo) ||
+                (maximo != null && lectura.temperatura.toNumber() > maximo));
 
             return (
               <Card key={v.id}>
                 <CardHeader>
-                  <CardTitle className="flex items-center justify-between text-base">
-                    <span>{v.patente}</span>
+                  <CardTitle className="flex items-center justify-between gap-2 text-base">
+                    <Link href={`/calidad/${v.id}`} className="underline-offset-4 hover:underline">
+                      {v.patente}
+                    </Link>
                     {sinSensorActivo ? (
                       <Badge variant="secondary">Sensor desactivado</Badge>
                     ) : alertas.length > 0 ? (
@@ -88,7 +109,7 @@ export default async function CalidadPage() {
                     <>
                       <p>
                         <span className="text-muted-foreground">Temperatura: </span>
-                        <span className="font-medium">
+                        <span className={`font-medium tabular-nums ${fueraDeRango ? "text-destructive" : ""}`}>
                           {lectura.temperatura != null ? `${lectura.temperatura}°C` : "sin dato"}
                         </span>
                       </p>
@@ -102,8 +123,14 @@ export default async function CalidadPage() {
                               : "Apagado"}
                         </span>
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        Última lectura: {formatearFechaHora(lectura.fechaHora)}
+                      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span>Última lectura: {formatearFechaHora(lectura.fechaHora)}</span>
+                        {!sinSensorActivo && (
+                          <ConexionBadge
+                            estado={conexion.estado}
+                            minutosSinLectura={conexion.minutosSinLectura}
+                          />
+                        )}
                       </p>
                     </>
                   ) : (
@@ -123,9 +150,14 @@ export default async function CalidadPage() {
                     </ul>
                   )}
 
-                  <Link href={`/vehiculos/${v.id}`} className="block pt-1 text-xs underline">
-                    Ver ficha del vehículo
-                  </Link>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs">
+                    <Link href={`/calidad/${v.id}`} className="font-medium underline">
+                      Ver gráfico e historial
+                    </Link>
+                    <Link href={`/vehiculos/${v.id}`} className="underline">
+                      Ficha del vehículo
+                    </Link>
+                  </div>
                 </CardContent>
               </Card>
             );

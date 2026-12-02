@@ -93,6 +93,7 @@ function navItemsPorRol(rol: Rol): NavEntry[] {
         ],
       },
       { href: "/documentos", label: "Documentación", icon: "documentos" },
+      { href: "/calidad", label: "Calidad", icon: "calidad" },
       grupoGuardia
     );
   } else if (rol === "GERENTE") {

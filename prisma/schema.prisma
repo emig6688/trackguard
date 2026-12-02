@@ -216,6 +216,10 @@ model Empresa {
   // montoAutorizacionCompra).
   temperaturaMinimaFrio           Decimal? @db.Decimal(5, 2)
   temperaturaMaximaFrio           Decimal? @db.Decimal(5, 2)
+  // Minutos que la temperatura tiene que seguir fuera de rango antes de abrir
+  // la alerta — evita falsas alarmas por una apertura de puerta en una entrega.
+  // 0 = alerta en la primera lectura fuera de rango.
+  minutosToleranciaFrio           Int      @default(5)
   createdAt                       DateTime @default(now())
   updatedAt                       DateTime @updatedAt
 
@@ -516,6 +520,19 @@ model SensorFrio {
   dispositivoId   String    @unique
   activo          Boolean   @default(true)
   ultimaLecturaEn DateTime?
+  // Qué entrada digital del equipo (0-6, IN0..IN6) está cableada al equipo de
+  // frío, y si esa señal viene invertida (encendido = nivel bajo). Nulo = sin
+  // cablear: el estado del equipo solo se conoce si el webhook lo manda ya
+  // resuelto como booleano.
+  entradaEquipoFrio   Int?
+  equipoFrioInvertido Boolean @default(false)
+  // Último odómetro del equipo (metros) ya acreditado a Vehiculo.kmActual. El
+  // odómetro del Zero arranca en 0 al instalarlo, así que se suma la
+  // diferencia entre lecturas en vez de comparar valores absolutos.
+  ultimoOdometroM Float?
+  // Desde cuándo la temperatura viene fuera de rango sin interrupción (nulo =
+  // en rango). Con Empresa.minutosToleranciaFrio decide cuándo abrir la alerta.
+  fueraDeRangoDesde DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -569,6 +586,21 @@ model AlertaFrio {
 
   @@index([vehiculoId, resuelta])
   @@index([empresaId])
+}
+
+// Modo captura del piloto: guarda tal cual el cuerpo de cada webhook que llega
+// de Flespi, para ver los nombres reales de los parámetros antes de fijar el
+// mapeo. Es de plataforma (no tiene empresaId: se guarda antes de resolver el
+// dispositivo) y se borra sola a los 7 días. Se enciende con
+// TELEMETRIA_FRIO_CAPTURA=1.
+model TelemetriaCruda {
+  id            String   @id @default(cuid())
+  recibidoEn    DateTime @default(now())
+  dispositivoId String?
+  payload       Json
+  resultado     String
+
+  @@index([recibidoEn])
 }
 
 // ---------------------------------------------------------------------------

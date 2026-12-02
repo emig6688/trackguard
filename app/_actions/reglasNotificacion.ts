@@ -88,15 +88,27 @@ export async function actualizarAutoAprobacionMecanicos(activo: boolean) {
  * Rango de temperatura aceptable para vehículos con sensor de frío — cada
  * límite es independiente (null = sin ese límite, ver Empresa.temperaturaMinimaFrio/
  * MaximaFrio en el schema). Evaluado en lib/frio.ts en cada lectura entrante.
+ * minutosTolerancia: cuánto tiene que sostenerse fuera de rango antes de alertar
+ * (0 = alerta en la primera lectura).
  */
-export async function actualizarTemperaturaFrio(minimo: number | null, maximo: number | null) {
+export async function actualizarTemperaturaFrio(
+  minimo: number | null,
+  maximo: number | null,
+  minutosTolerancia: number
+) {
   const { user, prisma } = await requireRole(ROLES_ADMIN_MANTENIMIENTO);
+
+  // El server no confía en lo que mande el cliente: entero entre 0 y 120.
+  const tolerancia = Number.isFinite(minutosTolerancia)
+    ? Math.min(120, Math.max(0, Math.round(minutosTolerancia)))
+    : 5;
 
   await prisma.empresa.update({
     where: { id: user.empresaId! },
     data: {
       temperaturaMinimaFrio: minimo,
       temperaturaMaximaFrio: maximo,
+      minutosToleranciaFrio: tolerancia,
     },
   });
 

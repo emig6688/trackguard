@@ -14,6 +14,10 @@ export const ROLES_MOBILE_CHOFER: Rol[] = ["CHOFER"];
 // guardia (ver y actuar igual que el guardia, sin necesitar loguearse con
 // ese usuario).
 export const ROLES_GUARDIA: Rol[] = ["GUARDIA", "ADMIN", "GERENTE", "ENCARGADO_LOGISTICA"];
+// Calidad (temperatura y equipo de frío de los vehículos con sensor): solo
+// lectura para todos los que la ven; la gestión del sensor en sí (alta, entrada
+// del equipo, rango) sigue siendo de ROLES_ADMIN_MANTENIMIENTO.
+export const ROLES_CALIDAD: Rol[] = ["ADMIN", "ENCARGADO_MANTENIMIENTO", "GERENTE", "ENCARGADO_LOGISTICA"];
 // Quien ejecuta/aprueba la compra (marca realizada, carga factura, cancela, asigna a una OT).
 export const ROLES_COMPRAS: Rol[] = ["ADMIN", "ENCARGADO_COMPRAS"];
 // Quien puede pedir una compra manual: además de compras, mantenimiento sabe

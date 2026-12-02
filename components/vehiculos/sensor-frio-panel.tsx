@@ -14,7 +14,13 @@ export function SensorFrioPanel({
   sensor,
 }: {
   vehiculoId: string;
-  sensor: { dispositivoId: string; activo: boolean; ultimaLecturaEn: Date | null } | null;
+  sensor: {
+    dispositivoId: string;
+    activo: boolean;
+    ultimaLecturaEn: Date | null;
+    entradaEquipoFrio: number | null;
+    equipoFrioInvertido: boolean;
+  } | null;
 }) {
   const guardarConId = guardarSensorFrio.bind(null, vehiculoId);
   const [state, formAction, pending] = useActionState(guardarConId, undefined);
@@ -43,31 +49,66 @@ export function SensorFrioPanel({
           </div>
         )}
 
-        <form action={formAction} className="flex flex-wrap items-end gap-2">
-          <div className="min-w-48 flex-1 space-y-1.5">
-            <Label htmlFor="dispositivoId">ID de dispositivo Flespi</Label>
-            <Input
-              key={sensor?.dispositivoId ?? "nuevo"}
-              id="dispositivoId"
-              name="dispositivoId"
-              defaultValue={sensor?.dispositivoId ?? ""}
-              placeholder="Ej: 350612345678901"
-            />
+        <form action={formAction} className="space-y-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-48 flex-1 space-y-1.5">
+              <Label htmlFor="dispositivoId">ID de dispositivo Flespi</Label>
+              <Input
+                key={sensor?.dispositivoId ?? "nuevo"}
+                id="dispositivoId"
+                name="dispositivoId"
+                defaultValue={sensor?.dispositivoId ?? ""}
+                placeholder="Ej: 350612345678901"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="entradaEquipoFrio">Entrada del equipo de frío</Label>
+              <select
+                key={`entrada-${sensor?.entradaEquipoFrio ?? "none"}`}
+                id="entradaEquipoFrio"
+                name="entradaEquipoFrio"
+                defaultValue={sensor?.entradaEquipoFrio?.toString() ?? ""}
+                className="block rounded-md border border-input bg-transparent p-2 text-sm"
+              >
+                <option value="">Sin cablear</option>
+                {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                  <option key={n} value={n}>
+                    IN{n}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <Button type="submit" size="sm" disabled={pending}>
-            {pending ? "Guardando..." : sensor ? "Actualizar" : "Activar sensor"}
-          </Button>
-          {sensor?.activo && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={desactivando}
-              onClick={() => startTransition(() => desactivarSensorFrio(vehiculoId))}
-            >
-              {desactivando ? "Desactivando..." : "Desactivar"}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              key={`inv-${sensor?.equipoFrioInvertido ?? false}`}
+              type="checkbox"
+              name="equipoFrioInvertido"
+              defaultChecked={sensor?.equipoFrioInvertido ?? false}
+              className="size-4"
+            />
+            Señal invertida (el equipo está encendido cuando la entrada está en bajo)
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Indicá a qué entrada digital del Zero se cableó el equipo de frío. Si todavía no está
+            cableado, dejá &quot;Sin cablear&quot;: el estado del equipo quedará como &quot;sin dato&quot;.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={pending}>
+              {pending ? "Guardando..." : sensor ? "Actualizar" : "Activar sensor"}
             </Button>
-          )}
+            {sensor?.activo && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={desactivando}
+                onClick={() => startTransition(() => desactivarSensorFrio(vehiculoId))}
+              >
+                {desactivando ? "Desactivando..." : "Desactivar"}
+              </Button>
+            )}
+          </div>
         </form>
         {state?.error && <p className="text-sm text-destructive">{state.error}</p>}
       </CardContent>

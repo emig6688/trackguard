@@ -29,11 +29,43 @@ export async function guardarSensorFrio(
     return { error: parsed.error.flatten().fieldErrors.dispositivoId?.[0] ?? "Datos inválidos." };
   }
 
+  // Entrada digital cableada al equipo de frío (IN0..IN6); vacío = sin cablear.
+  const entradaTexto = String(formData.get("entradaEquipoFrio") ?? "").trim();
+  let entradaEquipoFrio: number | null = null;
+  if (entradaTexto !== "") {
+    const numero = Number(entradaTexto);
+    if (!Number.isInteger(numero) || numero < 0 || numero > 6) {
+      return { error: "La entrada del equipo de frío tiene que ser de IN0 a IN6." };
+    }
+    entradaEquipoFrio = numero;
+  }
+  const equipoFrioInvertido = formData.get("equipoFrioInvertido") === "on";
+
+  const previo = await prisma.sensorFrio.findUnique({
+    where: { vehiculoId },
+    select: { dispositivoId: true },
+  });
+  // Con un equipo distinto el odómetro vuelve a arrancar de 0: se descarta la
+  // base anterior para no acreditar (ni rechazar) una diferencia sin sentido.
+  const cambioDeEquipo = previo != null && previo.dispositivoId !== parsed.data.dispositivoId;
+
   try {
     await prisma.sensorFrio.upsert({
       where: { vehiculoId },
-      create: { empresaId: user.empresaId!, vehiculoId, dispositivoId: parsed.data.dispositivoId },
-      update: { dispositivoId: parsed.data.dispositivoId, activo: true },
+      create: {
+        empresaId: user.empresaId!,
+        vehiculoId,
+        dispositivoId: parsed.data.dispositivoId,
+        entradaEquipoFrio,
+        equipoFrioInvertido,
+      },
+      update: {
+        dispositivoId: parsed.data.dispositivoId,
+        activo: true,
+        entradaEquipoFrio,
+        equipoFrioInvertido,
+        ...(cambioDeEquipo ? { ultimoOdometroM: null } : {}),
+      },
     });
   } catch {
     return { error: "Ese ID de dispositivo ya está asignado a otro vehículo." };

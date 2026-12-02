@@ -19,7 +19,13 @@ export default async function VehiculoDetallePage({ params }: { params: Promise<
     prisma.vehiculo.findUnique({ where: { id, eliminadoEn: null } }),
     prisma.sensorFrio.findUnique({
       where: { vehiculoId: id },
-      select: { dispositivoId: true, activo: true, ultimaLecturaEn: true },
+      select: {
+        dispositivoId: true,
+        activo: true,
+        ultimaLecturaEn: true,
+        entradaEquipoFrio: true,
+        equipoFrioInvertido: true,
+      },
     }),
   ]);
   if (!vehiculo) notFound();

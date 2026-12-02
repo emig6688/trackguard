@@ -30,9 +30,14 @@ export default async function PlataformaPage() {
             datos de otra.
           </p>
         </div>
-        <Link href="/plataforma/nueva" className={buttonVariants()}>
-          Nueva empresa
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/plataforma/telemetria" className={buttonVariants({ variant: "outline" })}>
+            Telemetría de frío
+          </Link>
+          <Link href="/plataforma/nueva" className={buttonVariants()}>
+            Nueva empresa
+          </Link>
+        </div>
       </div>
 
       <Table>

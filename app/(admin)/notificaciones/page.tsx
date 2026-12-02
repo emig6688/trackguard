@@ -149,6 +149,7 @@ export default async function NotificacionesPage() {
                 <TemperaturaFrioForm
                   minimoInicial={empresa.temperaturaMinimaFrio?.toString() ?? null}
                   maximoInicial={empresa.temperaturaMaximaFrio?.toString() ?? null}
+                  toleranciaInicial={empresa.minutosToleranciaFrio}
                 />
               </CardContent>
             </Card>
