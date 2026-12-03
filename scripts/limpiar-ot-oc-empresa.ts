@@ -13,8 +13,14 @@
 //     historial, repuestos, facturas, derivación externa y ítems.
 //   - Todas las OC (activas y en papelera): ítems y presupuestos.
 //
-// Los archivos (fotos/facturas) que queden sin uso NO se borran: quedan
-// como filas de Archivo. El stock del pañol tampoco se recalcula.
+// También se borran las filas de Archivo (fotos, facturas, presupuestos) que
+// colgaban de lo que se borra: foto de ítem de OC, factura de OC, presupuestos
+// de OC, facturas / foto de reparación / adjunto de presupuesto de derivación
+// / adjuntos de las OT no preventivas. Un Archivo que además lo use algo que
+// se conserva (OT preventiva, documento, checklist, ruta, combustible, gasto)
+// NO se borra. Los archivos físicos en Vercel Blob no se tocan, solo la fila.
+//
+// El stock del pañol no se toca ni se recalcula (se verifica que quede igual).
 //
 // Por diseño, sin --confirmo SOLO muestra el conteo (dry-run).
 // Uso:
@@ -44,8 +50,58 @@ type Tx = Pick<
   | "archivo"
 >;
 
+const NO_PREVENTIVA = { origen: { not: "PREVENTIVO" as const } };
+const PREVENTIVA = { origen: "PREVENTIVO" as const };
+
+// Archivos de la empresa que cuelgan de algo que se borra (toda OC, o una OT
+// no preventiva). Se calcula ANTES de borrar.
+function whereArchivosDeLoQueSeBorra(empresaId: string) {
+  return {
+    empresaId,
+    OR: [
+      { ordenesCompraFactura: { some: {} } },
+      { ordenCompraItemsFoto: { some: {} } },
+      { presupuestosCompra: { some: {} } },
+      { ordenesDeTrabajo: { some: NO_PREVENTIVA } },
+      { ordenesTrabajoFoto: { some: NO_PREVENTIVA } },
+      { facturas: { some: { ordenDeTrabajo: NO_PREVENTIVA } } },
+      { derivacionesExternas: { some: { ordenDeTrabajo: NO_PREVENTIVA } } },
+      { itemsPreventivoFoto: { some: { ordenDeTrabajo: NO_PREVENTIVA } } },
+    ],
+  };
+}
+
+// De esos, los que NO usa nada que se conserva (se evalúa antes de borrar, por
+// eso ignora a propósito las referencias de OC y de OT no preventivas).
+const SIN_USO_QUE_SE_CONSERVA = {
+  documentos: { none: {} },
+  checklistRespuestas: { none: {} },
+  eventosRuta: { none: {} },
+  cargasCombustible: { none: {} },
+  gastos: { none: {} },
+  ordenesDeTrabajo: { none: PREVENTIVA },
+  ordenesTrabajoFoto: { none: PREVENTIVA },
+  facturas: { none: { ordenDeTrabajo: PREVENTIVA } },
+  derivacionesExternas: { none: { ordenDeTrabajo: PREVENTIVA } },
+  itemsPreventivoFoto: { none: { ordenDeTrabajo: PREVENTIVA } },
+};
+
+// Chequeo final, ya con las filas borradas: no debe quedar NINGUNA referencia.
+const SIN_NINGUN_USO = {
+  ...SIN_USO_QUE_SE_CONSERVA,
+  ordenesDeTrabajo: { none: {} },
+  ordenesTrabajoFoto: { none: {} },
+  facturas: { none: {} },
+  derivacionesExternas: { none: {} },
+  itemsPreventivoFoto: { none: {} },
+  ordenesCompraFactura: { none: {} },
+  ordenCompraItemsFoto: { none: {} },
+  presupuestosCompra: { none: {} },
+};
+
 // Tablas que NO deben cambiar de cantidad. Si alguna cambia dentro de la
-// transacción, se aborta y no se borra nada.
+// transacción, se aborta y no se borra nada. (Los archivos se controlan aparte
+// porque esos sí se borran.)
 async function fotoDeLoIntocable(db: Tx, empresaId: string) {
   const e = { empresaId };
   return {
@@ -60,7 +116,6 @@ async function fotoDeLoIntocable(db: Tx, empresaId: string) {
     cargasCombustible: await db.cargaCombustible.count({ where: e }),
     gastos: await db.gasto.count({ where: e }),
     notificaciones: await db.notificacion.count({ where: e }),
-    archivos: await db.archivo.count({ where: e }),
   };
 }
 
@@ -147,6 +202,17 @@ async function main() {
       );
     }
 
+    const whereArchivosCandidatos = whereArchivosDeLoQueSeBorra(empresaId);
+    const whereArchivosABorrar = { ...whereArchivosCandidatos, ...SIN_USO_QUE_SE_CONSERVA };
+    const archivosTotal = await prisma.archivo.count({ where: { empresaId } });
+    const archivosCandidatos = await prisma.archivo.count({ where: whereArchivosCandidatos });
+    const archivosABorrar = await prisma.archivo.count({ where: whereArchivosABorrar });
+    console.log(`\nARCHIVOS (fotos, facturas, presupuestos): la empresa tiene ${archivosTotal}`);
+    console.log(`  cuelgan de OC / OT no preventivas: ${archivosCandidatos}`);
+    console.log(`  A BORRAR (no los usa nada que se conserva): ${archivosABorrar}`);
+    console.log(`  se conservan por seguir en uso en otra parte: ${archivosCandidatos - archivosABorrar}`);
+    console.log("  (solo se borra la fila; el archivo físico en Vercel Blob queda)");
+
     const antes = await fotoDeLoIntocable(prisma, empresaId);
     console.log("\nSE CONSERVA sin tocar (cantidades actuales):");
     for (const [k, v] of Object.entries(antes)) console.log(`  ${k.padEnd(22)} ${v}`);
@@ -159,6 +225,11 @@ async function main() {
     console.log("\nBorrando (en una sola transacción; si algo cambia fuera de lo previsto, no se borra nada)...");
     await prisma.$transaction(
       async (tx) => {
+        // 0) Qué archivos se van a borrar: se decide ANTES de borrar las filas
+        //    que los referencian.
+        const idsArchivos = (await tx.archivo.findMany({ where: whereArchivosABorrar, select: { id: true } })).map((a) => a.id);
+        const archivosAntes = await tx.archivo.count({ where: { empresaId } });
+
         // 1) OC: primero se corta la referencia circular OC -> presupuesto
         //    aprobado; después el delete arrastra ítems y presupuestos.
         await tx.ordenCompra.updateMany({ where: { empresaId }, data: { presupuestoAprobadoId: null } });
@@ -169,6 +240,18 @@ async function main() {
         //    facturas, derivación, ítems y los vínculos con archivos.
         const ot = await tx.ordenDeTrabajo.deleteMany({ where: whereOtBorrar });
         console.log(`  ordenDeTrabajo (+hijos)              ${ot.count} filas borradas`);
+
+        // 2b) Archivos que quedaron huérfanos. Solo se borran los ya decididos
+        //     y únicamente si ya nada los referencia.
+        const arch = await tx.archivo.deleteMany({ where: { id: { in: idsArchivos }, empresaId, ...SIN_NINGUN_USO } });
+        console.log(`  archivo (fotos/facturas/presupuestos) ${arch.count} filas borradas`);
+        if (arch.count !== idsArchivos.length) {
+          throw new Error(`Se esperaba borrar ${idsArchivos.length} archivos y se borraron ${arch.count}. Se cancela.`);
+        }
+        const archivosDespues = await tx.archivo.count({ where: { empresaId } });
+        if (archivosAntes - archivosDespues !== arch.count) {
+          throw new Error("Cambió la cantidad de archivos más de lo previsto. Se cancela.");
+        }
 
         // 3) Verificación: nada fuera de OT/OC puede haber cambiado, y no
         //    puede quedar ninguna OC ni OT no preventiva.
@@ -190,7 +273,7 @@ async function main() {
       { timeout: 60_000 }
     );
 
-    console.log(`\nListo. En "${empresa.nombre}" quedaron solo las ${otAConservar} OT de mantenimiento preventivo y 0 órdenes de compra.`);
+    console.log(`\nListo. En "${empresa.nombre}" quedaron solo las ${otAConservar} OT de mantenimiento preventivo y 0 órdenes de compra; stock del pañol sin cambios.`);
   } finally {
     await prisma.$disconnect();
   }
