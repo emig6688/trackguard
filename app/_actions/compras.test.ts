@@ -126,6 +126,13 @@ describe("app/_actions/compras.ts", () => {
       expect(resultado?.error).toMatch(/vehículo/i);
     });
 
+    it("permite una compra suelta marcada como sin vehículo (pañol / uso general)", async () => {
+      mockearSesion({ id: encargadoCompras.id, rol: "ENCARGADO_COMPRAS", empresaId });
+      const { compra } = await crearCompraSuelta({ prioridad: "BAJA", vehiculoId: "__sin_vehiculo__" });
+      expect(compra.vehiculoId).toBeNull();
+      expect(compra.prioridad).toBe("BAJA");
+    });
+
     it("rechaza si no se agregó ningún ítem", async () => {
       mockearSesion({ id: encargadoCompras.id, rol: "ENCARGADO_COMPRAS", empresaId });
       const fd = formData({ prioridad: "BAJA", vehiculoId });

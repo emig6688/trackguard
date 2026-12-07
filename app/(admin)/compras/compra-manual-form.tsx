@@ -17,6 +17,7 @@ import {
   actualizarOrdenCompra,
   type CompraFormState,
 } from "@/app/_actions/compras";
+import { SIN_VEHICULO } from "@/lib/compras";
 
 type Fila = { id: string; articuloId: string; descripcion: string; cantidad: string; archivoUrl: string | null };
 
@@ -87,7 +88,10 @@ export function CompraManualForm({
   const nextId = useRef(1);
   const [ordenDeTrabajoId, setOrdenDeTrabajoId] = useState(compraExistente?.ordenDeTrabajoId ?? "");
   const [prioridad, setPrioridad] = useState(compraExistente?.prioridad ?? "");
-  const [vehiculoId, setVehiculoId] = useState(compraExistente?.vehiculoId ?? "");
+  // Una compra suelta ya guardada sin vehículo se muestra como tal al editarla.
+  const [vehiculoId, setVehiculoId] = useState(
+    compraExistente?.vehiculoId ?? (compraExistente && !compraExistente.ordenDeTrabajoId ? SIN_VEHICULO : "")
+  );
   const sinOt = !ordenDeTrabajoId;
 
   function actualizarFila(id: string, cambios: Partial<Fila>) {
@@ -147,10 +151,15 @@ export function CompraManualForm({
             <Select value={vehiculoId} onValueChange={(v) => setVehiculoId(v ?? "")}>
               <SelectTrigger id={domId("vehiculoSelect")} className="w-full">
                 <SelectValue placeholder="Elegí un vehículo">
-                  {(value: string) => vehiculos.find((v) => v.id === value)?.patente ?? "Elegí un vehículo"}
+                  {(value: string) =>
+                    value === SIN_VEHICULO
+                      ? "Sin vehículo (pañol / uso general)"
+                      : (vehiculos.find((v) => v.id === value)?.patente ?? "Elegí un vehículo")
+                  }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value={SIN_VEHICULO}>Sin vehículo (pañol / uso general)</SelectItem>
                 {vehiculos.map((v) => (
                   <SelectItem key={v.id} value={v.id}>
                     {v.patente}

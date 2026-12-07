@@ -14,7 +14,7 @@ import {
 } from "@/lib/permisos";
 import { optionalNumber } from "@/lib/zod-helpers";
 import { puedeMecanicoAccionar } from "@/lib/ot";
-import { calcularRequiereAutorizacion } from "@/lib/compras";
+import { calcularRequiereAutorizacion, SIN_VEHICULO } from "@/lib/compras";
 import { generarNumeroCompra, notificarNuevaOrdenCompra } from "@/lib/panol";
 import { guardarArchivo } from "@/lib/storage";
 import {
@@ -57,20 +57,22 @@ const compraManualSchema = z.object({
 });
 
 /**
- * Toda OC necesita prioridad y vehículo. Si viene de una OT, los hereda de
- * ahí (no se eligen a mano — deben coincidir con la OT que la originó). Si
- * es una compra suelta, el formulario tiene que haberlos pedido.
+ * Toda OC necesita prioridad. Si viene de una OT, hereda prioridad y vehículo
+ * de ahí (no se eligen a mano — deben coincidir con la OT que la originó). Si
+ * es una compra suelta, hay que elegir un vehículo o decir explícitamente que
+ * no es para ninguno (SIN_VEHICULO: repuesto para el pañol, insumos, etc.).
  */
 async function resolverPrioridadYVehiculo(
   prisma: ScopedPrismaClient,
   ot: { prioridad: PrioridadOT; vehiculoId: string } | null,
   prioridadForm: PrioridadOT | undefined,
   vehiculoIdForm: string | undefined
-): Promise<{ prioridad: PrioridadOT; vehiculoId: string } | { error: string }> {
+): Promise<{ prioridad: PrioridadOT; vehiculoId: string | null } | { error: string }> {
   if (ot) return { prioridad: ot.prioridad, vehiculoId: ot.vehiculoId };
 
   if (!prioridadForm) return { error: "Elegí una prioridad para la compra." };
-  if (!vehiculoIdForm) return { error: "Elegí para qué vehículo es la compra." };
+  if (!vehiculoIdForm) return { error: "Elegí para qué vehículo es la compra, o \"Sin vehículo\"." };
+  if (vehiculoIdForm === SIN_VEHICULO) return { prioridad: prioridadForm, vehiculoId: null };
   const vehiculo = await prisma.vehiculo.findUnique({ where: { id: vehiculoIdForm } });
   if (!vehiculo) return { error: "Vehículo inválido." };
   return { prioridad: prioridadForm, vehiculoId: vehiculoIdForm };
