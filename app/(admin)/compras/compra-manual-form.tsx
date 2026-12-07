@@ -3,6 +3,7 @@
 import { useActionState, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -276,10 +277,9 @@ export function CompraManualForm({
                     />
                   </a>
                 )}
-                <Input
+                <InputFoto
                   id={domId(`item_foto_${fila.id}`)}
                   name={`item_foto_${fila.id}`}
-                  type="file"
                   accept="image/*"
                   capture="environment"
                   className="flex-1"

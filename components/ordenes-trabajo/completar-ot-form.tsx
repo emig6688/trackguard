@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { completarOT, type CompletarOTState } from "@/app/_actions/ordenesTrabajo";
@@ -20,7 +21,7 @@ export function CompletarOTForm({ otId }: { otId: string }) {
       </div>
       <div className="space-y-2">
         <Label htmlFor="fotoReparacion">Foto de la reparación</Label>
-        <Input id="fotoReparacion" name="fotoReparacion" type="file" accept="image/*" capture="environment" />
+        <InputFoto id="fotoReparacion" name="fotoReparacion" accept="image/*" capture="environment" />
       </div>
       <p className="text-xs text-muted-foreground">
         Cargá al menos una observación o una foto para poder completar la OT.

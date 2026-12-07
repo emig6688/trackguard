@@ -20,7 +20,8 @@ export default function GlobalError({
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-xl font-semibold">Algo salió mal</h1>
       <p className="max-w-sm text-sm text-muted-foreground">
-        Ocurrió un error inesperado. Podés intentar de nuevo o volver más tarde.
+        Ocurrió un error inesperado. Podés intentar de nuevo o volver más tarde. Si estabas
+        cargando una foto, probá otra vez sin la foto.
       </p>
       <Button onClick={reset}>Reintentar</Button>
     </div>

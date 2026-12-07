@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { cargarFacturaCompra } from "@/app/_actions/compras";
 import { extraerMontoDeTexto } from "@/lib/ocr-monto";
@@ -61,10 +62,9 @@ export function CargarFacturaCompraForm({ compraId }: { compraId: string }) {
     >
       <div className="space-y-1">
         <Label htmlFor={`archivoFactura-${compraId}`}>Foto de la factura</Label>
-        <Input
+        <InputFoto
           id={`archivoFactura-${compraId}`}
           name="archivoFactura"
-          type="file"
           accept="image/*"
           capture="environment"
           required

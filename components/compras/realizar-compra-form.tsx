@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { marcarCompraRealizada, cancelarOrdenCompra } from "@/app/_actions/compras";
@@ -101,10 +102,9 @@ export function RealizarCompraForm({
         </div>
         <div className="space-y-1">
           <Label htmlFor={`archivoFactura-${compraId}`}>Foto de la factura (opcional)</Label>
-          <Input
+          <InputFoto
             id={`archivoFactura-${compraId}`}
             name="archivoFactura"
-            type="file"
             accept="image/*"
             capture="environment"
             onChange={onFacturaChange}

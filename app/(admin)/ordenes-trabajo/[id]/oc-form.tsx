@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { crearOrdenCompraManual, type CompraFormState } from "@/app/_actions/compras";
@@ -76,10 +77,9 @@ export function OCForm({
               </div>
               <div className="space-y-1">
                 <Label htmlFor={domId(`item_foto_${fila.id}`)}>Foto de referencia</Label>
-                <Input
+                <InputFoto
                   id={domId(`item_foto_${fila.id}`)}
                   name={`item_foto_${fila.id}`}
-                  type="file"
                   accept="image/*"
                   capture="environment"
                 />

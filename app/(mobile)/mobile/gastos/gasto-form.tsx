@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { registrarGasto } from "@/app/_actions/gastos";
 
@@ -89,10 +90,9 @@ export function GastoForm({
 
       <div className="space-y-2">
         <Label htmlFor="archivoComprobante">Foto del comprobante (opcional)</Label>
-        <Input
+        <InputFoto
           id="archivoComprobante"
           name="archivoComprobante"
-          type="file"
           accept="image/*"
         />
       </div>

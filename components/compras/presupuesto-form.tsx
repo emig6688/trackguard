@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { subirPresupuestoCompra } from "@/app/_actions/compras";
 
@@ -37,7 +38,7 @@ export function PresupuestoForm({ compraId }: { compraId: string }) {
     <form ref={formRef} action={onSubmit} className="w-full space-y-2 rounded-md border p-3">
       <div className="space-y-1">
         <Label htmlFor={`archivo-${compraId}`}>Foto o archivo del presupuesto</Label>
-        <Input id={`archivo-${compraId}`} name="archivo" type="file" accept="image/*,.pdf" capture="environment" required />
+        <InputFoto id={`archivo-${compraId}`} name="archivo" accept="image/*,.pdf" capture="environment" required />
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div className="space-y-1">

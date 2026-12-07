@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { registrarEventoRuta } from "@/app/_actions/eventosRuta";
@@ -65,7 +66,7 @@ export function EventoForm({
 
       <div className="space-y-2">
         <Label htmlFor="archivo">Foto (opcional)</Label>
-        <Input id="archivo" name="archivo" type="file" accept="image/*" />
+        <InputFoto id="archivo" name="archivo" accept="image/*" />
       </div>
 
       <div className="flex items-center gap-2 rounded-md border p-3">

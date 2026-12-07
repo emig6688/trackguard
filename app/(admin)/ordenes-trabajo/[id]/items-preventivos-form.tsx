@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InputFoto } from "@/components/input-foto";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -130,7 +130,7 @@ function ItemPreventivoRow({
       />
       <div className="flex flex-wrap items-center gap-2">
         {!soloLectura && (
-          <Input name={`foto_${item.id}`} type="file" accept="image/*" capture="environment" className="max-w-56 text-xs" />
+          <InputFoto name={`foto_${item.id}`} accept="image/*" capture="environment" className="max-w-56 text-xs" />
         )}
         {item.archivo && (
           <a
