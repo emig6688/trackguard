@@ -24,7 +24,12 @@ function fueraDeRango(valor: number, minimo: number | null, maximo: number | nul
 function formatearEje(t: number, periodo: "24h" | "7d") {
   const fecha = new Date(t);
   return periodo === "24h"
-    ? fecha.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: TZ_ARGENTINA })
+    ? fecha.toLocaleTimeString("es-AR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone: TZ_ARGENTINA,
+      })
     : fecha.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: TZ_ARGENTINA });
 }
 
@@ -34,6 +39,7 @@ function formatearCompleto(t: number) {
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: "h23",
     timeZone: TZ_ARGENTINA,
   });
 }
@@ -84,6 +90,7 @@ export function TemperaturaChart({
   periodo,
   desde,
   hasta,
+  alto = 300,
 }: {
   puntos: Punto[];
   minimo: number | null;
@@ -91,10 +98,11 @@ export function TemperaturaChart({
   periodo: "24h" | "7d";
   desde: number;
   hasta: number;
+  alto?: number;
 }) {
   return (
     <div role="img" aria-label="Gráfico de temperatura del furgón en el período elegido. Los mismos datos están en la tabla de abajo.">
-      <ResponsiveContainer width="100%" height={300}>
+      <ResponsiveContainer width="100%" height={alto}>
         <ComposedChart data={puntos} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
@@ -142,7 +150,12 @@ export function TemperaturaChart({
             dot={(props: { cx?: number; cy?: number; index?: number; payload?: Punto }) => {
               const { cx, cy, index, payload } = props;
               if (cx == null || cy == null || !payload || payload.promedio == null) return <g key={`d-${index}`} />;
-              if (!fueraDeRango(payload.promedio, minimo, maximo)) return <g key={`d-${index}`} />;
+              const fuera = fueraDeRango(payload.promedio, minimo, maximo);
+              // Una lectura aislada (sin vecinas) no dibuja línea: sin punto
+              // quedaría invisible.
+              const aislada =
+                index != null && puntos[index - 1]?.promedio == null && puntos[index + 1]?.promedio == null;
+              if (!fuera && !aislada) return <g key={`d-${index}`} />;
               // Los puntos fuera de rango van marcados en rojo con un anillo del color
               // de la tarjeta, para que se distingan de la línea aun si se superponen.
               return (
@@ -150,9 +163,11 @@ export function TemperaturaChart({
                   key={`d-${index}`}
                   cx={cx}
                   cy={cy}
-                  r={4}
-                  fill="var(--destructive)"
-                  stroke="var(--card)"
+                  // En el gráfico chico los puntos quedan casi encimados: con
+                  // anillo, cada uno tapaba al anterior y no se veía el tramo.
+                  r={alto < 200 ? 2.5 : 4}
+                  fill={fuera ? "var(--destructive)" : "var(--chart-2)"}
+                  stroke={alto < 200 ? "none" : "var(--card)"}
                   strokeWidth={2}
                 />
               );

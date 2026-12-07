@@ -10,12 +10,19 @@
 // como medianoche UTC del día elegido y deben mostrarse tal cual (con
 // toLocaleDateString sin este huso), porque convertirlos a ART los corre un
 // día para atrás.
+// Siempre en formato de 24 h (hourCycle "h23"): sin eso es-AR puede mostrar las
+// 17:46 como "05:46", sin aclarar si es mañana o tarde.
 const TIMEZONE_ARGENTINA = "America/Argentina/Buenos_Aires";
 
 export function formatearHora(fecha: Date): string {
-  return fecha.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: TIMEZONE_ARGENTINA });
+  return fecha.toLocaleTimeString("es-AR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: TIMEZONE_ARGENTINA,
+  });
 }
 
 export function formatearFechaHora(fecha: Date): string {
-  return fecha.toLocaleString("es-AR", { timeZone: TIMEZONE_ARGENTINA });
+  return fecha.toLocaleString("es-AR", { hourCycle: "h23", timeZone: TIMEZONE_ARGENTINA });
 }
