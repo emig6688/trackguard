@@ -228,7 +228,7 @@ export default async function CalidadPage() {
               <Link href="/vehiculos" className="underline">
                 Mantenedor → Vehículos
               </Link>
-              , una vez que el sensor Rinho esté instalado y dado de alta en Flespi.
+              , una vez que el equipo esté instalado y configurado.
             </p>
           </CardContent>
         </Card>
