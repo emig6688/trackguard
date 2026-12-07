@@ -408,6 +408,31 @@ describe("POST /api/telemetria/frio — formato del HTTP stream de Flespi", () =
     expect((await scoped.vehiculo.findUniqueOrThrow({ where: { id: vehiculo.id } })).kmActual).toBe(4);
   });
 
+  it("lee los campos propios con el prefijo custom. que les pone Flespi", async () => {
+    const { vehiculo, dispositivoId } = await crear();
+    const mensaje = (min: number, odo: number) => ({
+      ident: dispositivoId,
+      timestamp: segundos(min),
+      "position.latitude": -31.368467,
+      "position.longitude": -64.311563,
+      "ain.1": 13.8,
+      din: 1,
+      "custom.temp": 3.4,
+      "custom.hum": 81,
+      "custom.bat": 3010,
+      "custom.frio": 1,
+      "custom.rep_num": 12,
+      "custom.odo": odo,
+    });
+
+    await POST(pedido([mensaje(0, 1_000), mensaje(5, 8_000)]));
+
+    const lectura = await scoped.lecturaFrio.findFirstOrThrow({ where: { vehiculoId: vehiculo.id } });
+    expect(lectura.temperatura?.toNumber()).toBe(3.4);
+    expect(lectura.equipoEncendido).toBe(true);
+    expect((await scoped.vehiculo.findUniqueOrThrow({ where: { id: vehiculo.id } })).kmActual).toBe(7);
+  });
+
   it("sensor perdido (-99) queda como sin temperatura", async () => {
     const { vehiculo, dispositivoId } = await crear();
     await POST(pedido([{ ident: dispositivoId, timestamp: segundos(0), temp: -99, hum: -99, bat: -99, frio: 1 }]));

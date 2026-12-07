@@ -51,13 +51,14 @@ export function aEncendido(valor: unknown): boolean | null {
 }
 
 // Nombre propio -> nombres con los que puede llegar desde Flespi. temp, frio y
-// odo son los de la plantilla Wialon IPS que confirmó Rinho; ident, timestamp,
-// position.* y din son los estándar de Flespi.
+// odo son los de la plantilla Wialon IPS que confirmó Rinho, y Flespi los
+// entrega como custom.temp, custom.frio, etc. (visto en el canal real el
+// 7/12/2026); ident, timestamp, position.* y din son los estándar de Flespi.
 const NOMBRES_FLESPI: Record<string, string[]> = {
   dispositivoId: ["ident"],
-  temperatura: ["temp"],
-  equipoEncendido: ["frio"],
-  odometroM: ["odo"],
+  temperatura: ["custom.temp", "custom_temp", "temp"],
+  equipoEncendido: ["custom.frio", "custom_frio", "frio"],
+  odometroM: ["custom.odo", "custom_odo", "odo"],
   fechaHora: ["timestamp"],
   latitud: ["position.latitude", "position_latitude"],
   longitud: ["position.longitude", "position_longitude"],

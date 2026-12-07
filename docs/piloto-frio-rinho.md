@@ -55,9 +55,12 @@ Servidor:
 
 ```
 >SCXIPWP5<
->SIP0"<HOST>",<PUERTO><
+>SIP0"ch1492062.flespi.gw",30728<
 >SWLNA<
 ```
+
+Ese host y puerto son los del canal creado en Flespi. Para probar el recorrido sin el equipo:
+`node scripts/simular-zero-flespi.mjs ch1492062.flespi.gw 30728`
 
 Contenido del reporte:
 
