@@ -11,21 +11,20 @@ import {
   parsearFechaHora,
   resolverEquipoEncendido,
   temperaturaVigente,
+  traducirMensajeFlespi,
 } from "@/lib/telemetria-frio";
 import { registrarCaptura } from "@/lib/telemetria-captura";
 
-export const maxDuration = 15;
+// Un lote atrasado (equipo que estuvo sin señal) se procesa de a un mensaje.
+export const maxDuration = 60;
 
 const numeroOTexto = z.union([z.number(), z.string()]).nullable().optional();
 
 /**
- * Contrato del webhook que hay que configurar en Flespi (reporte custom,
- * ver plan-sensor-frio-rinho.md) — estos son los nombres de campo que
- * ESPERAMOS que Flespi mande, no algo impuesto por Rinho/Flespi: al armar
- * el reporte custom con ayuda de Rinho, se mapean los parámetros reales de
- * la trama a este JSON. Si en la práctica conviene otro nombre de campo, se
- * ajusta este schema, no hace falta ningún otro cambio. Para ver cómo llegan
- * de verdad los datos antes de fijar el mapeo, activar TELEMETRIA_FRIO_CAPTURA=1.
+ * Nuestro contrato de una lectura. Los nombres que manda Flespi (ident, temp,
+ * frio, odo, timestamp, position.*) se traducen antes con
+ * traducirMensajeFlespi, así que el HTTP stream se configura sin mapear nada.
+ * Para ver cómo llegan de verdad los datos, activar TELEMETRIA_FRIO_CAPTURA=1.
  *
  * Todo valor numérico acepta también texto ("23.5", "INVALID", ""): lo que no
  * sea una lectura válida se trata como "sin lectura", nunca como un error.
@@ -76,6 +75,11 @@ function divisorDeTemperatura(): number {
  * eso (1) una lectura repetida se ignora, (2) una más vieja que la última ya
  * procesada solo queda en el historial, sin pisar el estado actual ni los km,
  * y (3) una temperatura imposible se guarda como "sin lectura".
+ *
+ * Acepta un mensaje suelto o un arreglo (así envía el HTTP stream de Flespi).
+ * Con un arreglo responde 200 aunque algún mensaje se descarte: Flespi no
+ * avanza la cola sin un 200, y un solo equipo mal cargado frenaría a todos.
+ * Un error inesperado (base caída) sí devuelve 500 para que reintente.
  */
 export async function POST(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -85,26 +89,57 @@ export async function POST(request: Request) {
 
   // Desde acá la captura (si está activa) registra todo lo que llegue,
   // incluso cuerpos inválidos: son justo los que sirven para ajustar el mapeo.
-  let cuerpo: unknown = null;
-  let dispositivoCapturado: string | null = null;
-  const responder = async (status: number, body: Record<string, unknown>, resultado: string) => {
-    await registrarCaptura(prisma, cuerpo, dispositivoCapturado, `${status} ${resultado}`);
-    return NextResponse.json(body, { status });
-  };
-
   const texto = await request.text();
   let json: unknown;
   try {
     json = JSON.parse(texto);
-    cuerpo = json;
   } catch {
-    cuerpo = { _cuerpoNoJson: texto.slice(0, 2000) };
-    return responder(400, { error: "Body inválido" }, "cuerpo no es JSON");
+    await registrarCaptura(prisma, { _cuerpoNoJson: texto.slice(0, 2000) }, null, "400 cuerpo no es JSON");
+    return NextResponse.json({ error: "Body inválido" }, { status: 400 });
   }
-  if (json && typeof json === "object" && "dispositivoId" in json) {
-    const id = (json as { dispositivoId: unknown }).dispositivoId;
-    if (typeof id === "string" || typeof id === "number") dispositivoCapturado = String(id);
+
+  if (!Array.isArray(json)) {
+    const { status, body } = await procesarYCapturar(json);
+    return NextResponse.json(body, { status });
   }
+
+  // Del más viejo al más nuevo: una lectura anterior a la última procesada no
+  // actualiza km ni alertas.
+  const mensajes = [...json].sort((a, b) => horaDeMensaje(a) - horaDeMensaje(b));
+  let descartados = 0;
+  for (const mensaje of mensajes) {
+    const { status } = await procesarYCapturar(mensaje);
+    if (status !== 200) descartados++;
+  }
+  return NextResponse.json({ ok: true, recibidos: mensajes.length, descartados });
+}
+
+function horaDeMensaje(mensaje: unknown): number {
+  const traducido = traducirMensajeFlespi(mensaje) as { fechaHora?: string | number } | null;
+  return parsearFechaHora(traducido?.fechaHora)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+}
+
+type Resultado = { status: number; body: Record<string, unknown>; resultado: string };
+
+async function procesarYCapturar(crudo: unknown): Promise<Resultado> {
+  const mensaje = traducirMensajeFlespi(crudo);
+  const id = (mensaje as { dispositivoId?: unknown } | null)?.dispositivoId;
+  const respuesta = await procesarMensaje(mensaje);
+  await registrarCaptura(
+    prisma,
+    crudo,
+    typeof id === "string" || typeof id === "number" ? String(id) : null,
+    `${respuesta.status} ${respuesta.resultado}`
+  );
+  return respuesta;
+}
+
+async function procesarMensaje(json: unknown): Promise<Resultado> {
+  const responder = (status: number, body: Record<string, unknown>, resultado: string) => ({
+    status,
+    body,
+    resultado,
+  });
 
   const parsed = bodySchema.safeParse(json);
   if (!parsed.success) {

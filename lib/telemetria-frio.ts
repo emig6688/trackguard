@@ -28,9 +28,8 @@ export function aNumero(valor: number | string | null | undefined): number | nul
 /**
  * Convierte lo que llegó como temperatura en °C reales, o null si no es una
  * lectura válida. `divisor` corrige la escala si el equipo manda décimas de
- * grado (la documentación de Rinho es contradictoria: 23.5 directo vs ×10) —
- * se configura con TELEMETRIA_FRIO_ESCALA_TEMP hasta confirmarlo con el equipo
- * real.
+ * grado. Rinho confirmó (7/12/2026) que llega directo en °C con un decimal,
+ * así que TELEMETRIA_FRIO_ESCALA_TEMP no hace falta; queda por si cambia.
  */
 export function normalizarTemperatura(
   valor: number | string | null | undefined,
@@ -42,6 +41,45 @@ export function normalizarTemperatura(
   const grados = crudo / escala;
   if (grados < TEMPERATURA_MINIMA_CREIBLE || grados > TEMPERATURA_MAXIMA_CREIBLE) return null;
   return Math.round(grados * 100) / 100; // la columna es Decimal(5,2)
+}
+
+/** 1/0 (como lo manda la plantilla de Rinho, "frio:1:'IN(0)'"), booleano o texto. */
+export function aEncendido(valor: unknown): boolean | null {
+  if (valor === true || valor === 1 || valor === "1") return true;
+  if (valor === false || valor === 0 || valor === "0") return false;
+  return null;
+}
+
+// Nombre propio -> nombres con los que puede llegar desde Flespi. temp, frio y
+// odo son los de la plantilla Wialon IPS que confirmó Rinho; ident, timestamp,
+// position.* y din son los estándar de Flespi.
+const NOMBRES_FLESPI: Record<string, string[]> = {
+  dispositivoId: ["ident"],
+  temperatura: ["temp"],
+  equipoEncendido: ["frio"],
+  odometroM: ["odo"],
+  fechaHora: ["timestamp"],
+  latitud: ["position.latitude", "position_latitude"],
+  longitud: ["position.longitude", "position_longitude"],
+  entradas: ["din"],
+};
+
+/**
+ * Traduce un mensaje tal como lo reenvía el HTTP stream de Flespi a nuestro
+ * contrato. Un campo que ya viene con nuestro nombre no se pisa, así el mismo
+ * endpoint acepta los dos formatos.
+ */
+export function traducirMensajeFlespi(mensaje: unknown): unknown {
+  if (!mensaje || typeof mensaje !== "object" || Array.isArray(mensaje)) return mensaje;
+  const original = mensaje as Record<string, unknown>;
+  const salida: Record<string, unknown> = { ...original };
+  for (const [propio, ajenos] of Object.entries(NOMBRES_FLESPI)) {
+    if (salida[propio] !== undefined) continue;
+    const ajeno = ajenos.find((nombre) => original[nombre] !== undefined);
+    if (ajeno) salida[propio] = original[ajeno];
+  }
+  if (salida.equipoEncendido !== undefined) salida.equipoEncendido = aEncendido(salida.equipoEncendido);
+  return salida;
 }
 
 /**

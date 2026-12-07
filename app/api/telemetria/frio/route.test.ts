@@ -350,3 +350,83 @@ describe("POST /api/telemetria/frio", () => {
     });
   });
 });
+
+describe("POST /api/telemetria/frio — formato del HTTP stream de Flespi", () => {
+  let empresaId: string;
+  let scoped: ScopedPrismaClient;
+  const entornoOriginal = { ...process.env };
+
+  beforeAll(async () => {
+    process.env.TELEMETRIA_FRIO_SECRET = SECRETO;
+    const empresa = await crearEmpresaDePrueba("telemetria-flespi");
+    empresaId = empresa.empresaId;
+    scoped = empresa.prisma;
+  });
+
+  afterAll(async () => {
+    process.env = { ...entornoOriginal };
+    await borrarEmpresaDePrueba(empresaId);
+  });
+
+  async function crear() {
+    const vehiculo = await scoped.vehiculo.create({
+      data: { empresaId, patente: `TSTFL${sufijoCorto()}`, marca: "T", modelo: "T", tieneSensorFrio: true },
+    });
+    const dispositivoId = `fl-${sufijoCorto()}`;
+    await scoped.sensorFrio.create({ data: { empresaId, vehiculoId: vehiculo.id, dispositivoId } });
+    return { vehiculo, dispositivoId };
+  }
+
+  const segundos = (min: number) => Date.UTC(2026, 11, 7, 10, min, 0) / 1000;
+
+  it("procesa un arreglo con los nombres de Rinho/Flespi, aunque venga desordenado", async () => {
+    const { vehiculo, dispositivoId } = await crear();
+    const mensaje = (min: number, extra: Record<string, unknown>) => ({
+      ident: dispositivoId,
+      timestamp: segundos(min),
+      "position.latitude": -31.3685,
+      "position.longitude": -64.3116,
+      rep_num: 11,
+      hum: 81,
+      bat: 3010,
+      ...extra,
+    });
+
+    const res = await POST(
+      pedido([mensaje(10, { temp: 3.6, frio: 0, odo: 5_000 }), mensaje(0, { temp: 3.4, frio: 1, odo: 1_000 })])
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, recibidos: 2, descartados: 0 });
+    const lecturas = await scoped.lecturaFrio.findMany({
+      where: { vehiculoId: vehiculo.id },
+      orderBy: { fechaHora: "asc" },
+    });
+    expect(lecturas.map((l) => l.temperatura?.toNumber())).toEqual([3.4, 3.6]);
+    expect(lecturas.map((l) => l.equipoEncendido)).toEqual([true, false]);
+    expect(lecturas[0].latitud).toBe(-31.3685);
+    expect((await scoped.vehiculo.findUniqueOrThrow({ where: { id: vehiculo.id } })).kmActual).toBe(4);
+  });
+
+  it("sensor perdido (-99) queda como sin temperatura", async () => {
+    const { vehiculo, dispositivoId } = await crear();
+    await POST(pedido([{ ident: dispositivoId, timestamp: segundos(0), temp: -99, hum: -99, bat: -99, frio: 1 }]));
+    const lectura = await scoped.lecturaFrio.findFirstOrThrow({ where: { vehiculoId: vehiculo.id } });
+    expect(lectura.temperatura).toBeNull();
+    expect(lectura.equipoEncendido).toBe(true);
+  });
+
+  it("un equipo desconocido en el lote no frena al resto: responde 200", async () => {
+    const { vehiculo, dispositivoId } = await crear();
+    const res = await POST(
+      pedido([
+        { ident: `no-existe-${sufijoCorto()}`, timestamp: segundos(0), temp: 3 },
+        { ident: dispositivoId, timestamp: segundos(1), temp: 3 },
+        "basura",
+      ])
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, recibidos: 3, descartados: 2 });
+    expect(await scoped.lecturaFrio.count({ where: { vehiculoId: vehiculo.id } })).toBe(1);
+  });
+});
