@@ -172,6 +172,8 @@ enum TipoNotificacion {
   COMPRA_AUTORIZADA
   COMPRA_MECANICO_PENDIENTE_AUTORIZACION
   TEMPERATURA_FUERA_DE_RANGO
+  SENSOR_FRIO_SIN_SENAL
+  SENSOR_FRIO_SIN_TEMPERATURA
 }
 
 enum CanalNotificacion {
@@ -220,6 +222,12 @@ model Empresa {
   // la alerta — evita falsas alarmas por una apertura de puerta en una entrega.
   // 0 = alerta en la primera lectura fuera de rango.
   minutosToleranciaFrio           Int      @default(5)
+  // Fallas del sensor de frío (ver lib/frio.ts): minutos sin ningún reporte, o
+  // reportando sin temperatura, antes de avisar; y si además se avisa cuando
+  // el problema se soluciona.
+  minutosSinSenalFrio             Int      @default(60)
+  minutosSinTemperaturaFrio       Int      @default(30)
+  avisarRecuperacionFrio          Boolean  @default(true)
   createdAt                       DateTime @default(now())
   updatedAt                       DateTime @updatedAt
 
@@ -533,6 +541,11 @@ model SensorFrio {
   // Desde cuándo la temperatura viene fuera de rango sin interrupción (nulo =
   // en rango). Con Empresa.minutosToleranciaFrio decide cuándo abrir la alerta.
   fueraDeRangoDesde DateTime?
+  // Igual, para los reportes que llegan sin temperatura válida.
+  sinTemperaturaDesde DateTime?
+  // Se completa al abrir la alerta de "sin señal" (con la hora del último
+  // reporte) y evita que dos controles seguidos la dupliquen.
+  sinSenalDesde DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

@@ -114,3 +114,30 @@ export async function actualizarTemperaturaFrio(
 
   revalidatePath(RUTA);
 }
+
+/**
+ * Tiempos de las alertas de falla del sensor de frío. El mínimo de "sin señal"
+ * es 15 min porque un equipo con el camión detenido reporta cada 5.
+ */
+export async function actualizarFallasSensorFrio(
+  minutosSinSenal: number,
+  minutosSinTemperatura: number,
+  avisarRecuperacion: boolean
+) {
+  const { user, prisma } = await requireRole(ROLES_ADMIN_MANTENIMIENTO);
+
+  const acotar = (valor: number, minimo: number, porDefecto: number) =>
+    Number.isFinite(valor) ? Math.min(1440, Math.max(minimo, Math.round(valor))) : porDefecto;
+
+  await prisma.empresa.update({
+    where: { id: user.empresaId! },
+    data: {
+      minutosSinSenalFrio: acotar(minutosSinSenal, 15, 60),
+      minutosSinTemperaturaFrio: acotar(minutosSinTemperatura, 5, 30),
+      avisarRecuperacionFrio: avisarRecuperacion === true,
+    },
+  });
+
+  revalidatePath(RUTA);
+  revalidatePath("/calidad");
+}

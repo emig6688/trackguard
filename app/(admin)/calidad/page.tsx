@@ -19,6 +19,7 @@ import { obtenerPanelCalidad, type PanelCalidad, type TarjetaCalidad } from "@/l
 import { estaFueraDeRango, type NivelFrio, type Rango } from "@/lib/estado-frio";
 import { formatearFechaHora } from "@/lib/fecha";
 import { textoDuracion } from "@/lib/telemetria-frio";
+import { ETIQUETA_INCIDENTE } from "@/components/calidad/etiquetas";
 
 const ROJO = "bg-destructive/10 text-destructive border-destructive/40";
 const AMARILLO = "bg-warning/15 text-warning-foreground border-warning/50 dark:text-warning";
@@ -160,7 +161,7 @@ function Tarjeta({ t, rango, panel }: { t: TarjetaCalidad; rango: Rango; panel: 
                   />
                   <span>
                     <span className="font-medium">{i.resueltaEn ? "Resuelto" : "EN CURSO"}</span> ·{" "}
-                    {formatearFechaHora(i.abiertaEn)} · duró {textoDuracion(i.abiertaEn, i.resueltaEn ?? panel.hasta)}
+                    {ETIQUETA_INCIDENTE[i.tipo]} · {formatearFechaHora(i.abiertaEn)} · duró {textoDuracion(i.abiertaEn, i.resueltaEn ?? panel.hasta)}
                     {i.temperaturaMinima != null &&
                       i.temperaturaMaxima != null &&
                       ` · entre ${grados(i.temperaturaMinima)} y ${grados(i.temperaturaMaxima)}`}
@@ -204,6 +205,19 @@ export default async function CalidadPage() {
           Se actualiza solo cada minuto · {formatearFechaHora(panel.hasta)}
         </p>
       </div>
+
+      {panel.control.atrasado && tarjetas.some((t) => t.sensorActivo) && (
+        <div className={`flex items-start gap-2 rounded-xl border p-3 text-sm ${AMARILLO}`}>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <p>
+            El control automático de sensores no está corriendo
+            {panel.control.ultimaRevision
+              ? ` (última revisión: ${formatearFechaHora(panel.control.ultimaRevision)})`
+              : ""}
+            . Los avisos de &quot;sin señal&quot; no se van a enviar.
+          </p>
+        </div>
+      )}
 
       {tarjetas.length === 0 ? (
         <Card>

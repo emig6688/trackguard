@@ -173,12 +173,15 @@ export const MINUTOS_DEMORADO = 60;
 
 export function estadoConexion(
   ultimaLecturaEn: Date | null,
-  ahora: Date = new Date()
+  ahora: Date = new Date(),
+  // Empresa.minutosSinSenalFrio: la pantalla dice "sin señal" cuando también
+  // sale el aviso.
+  minutosSinSenal: number = MINUTOS_DEMORADO
 ): { estado: EstadoConexion; minutosSinLectura: number | null } {
   if (!ultimaLecturaEn) return { estado: "SIN_DATOS", minutosSinLectura: null };
   const minutos = Math.max(0, Math.floor((ahora.getTime() - ultimaLecturaEn.getTime()) / 60000));
-  if (minutos <= MINUTOS_EN_LINEA) return { estado: "EN_LINEA", minutosSinLectura: minutos };
-  if (minutos <= MINUTOS_DEMORADO) return { estado: "DEMORADO", minutosSinLectura: minutos };
+  if (minutos <= Math.min(minutosSinSenal, MINUTOS_EN_LINEA)) return { estado: "EN_LINEA", minutosSinLectura: minutos };
+  if (minutos <= minutosSinSenal) return { estado: "DEMORADO", minutosSinLectura: minutos };
   return { estado: "SIN_SENAL", minutosSinLectura: minutos };
 }
 

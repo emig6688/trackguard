@@ -18,6 +18,7 @@ import {
   type Rango,
   type Tramo,
 } from "@/lib/estado-frio";
+import type { TipoNotificacion } from "@/app/generated/prisma/client";
 
 export type PeriodoCalidad = "24h" | "7d";
 
@@ -36,8 +37,15 @@ export function periodoDeParametro(valor: string | undefined): PeriodoCalidad {
   return valor === "7d" ? "7d" : "24h";
 }
 
+// El control de sensores corre cada 10 min: con 30 sin registro ya falló varias.
+const MINUTOS_CONTROL_ATRASADO = 30;
+
+const TIPOS_FALLA_SENSOR: TipoNotificacion[] = ["SENSOR_FRIO_SIN_SENAL", "SENSOR_FRIO_SIN_TEMPERATURA"];
+
+/** Incidente de frío: excursión de temperatura o falla del sensor. */
 export type ExcursionFrio = {
   id: string;
+  tipo: TipoNotificacion;
   detalle: string | null;
   abiertaEn: Date;
   resueltaEn: Date | null;
@@ -59,15 +67,33 @@ export type DetalleCalidad = {
   lecturasEnPeriodo: number;
   lecturasSinTemperatura: number;
   excursiones: ExcursionFrio[];
+  fallasSensor: ExcursionFrio[];
 };
 
 /** Temperatura mínima/máxima mientras duró una alerta (índice vehiculoId+fechaHora). */
 async function conExtremos(
   prisma: ScopedPrismaClient,
   vehiculoId: string,
-  alerta: { id: string; detalle: string | null; createdAt: Date; resuelta: boolean; resueltaEn: Date | null },
+  alerta: {
+    id: string;
+    tipo: TipoNotificacion;
+    detalle: string | null;
+    createdAt: Date;
+    resuelta: boolean;
+    resueltaEn: Date | null;
+  },
   ahora: Date
 ): Promise<ExcursionFrio> {
+  const base = {
+    id: alerta.id,
+    tipo: alerta.tipo,
+    detalle: alerta.detalle,
+    abiertaEn: alerta.createdAt,
+    resueltaEn: alerta.resuelta ? alerta.resueltaEn : null,
+  };
+  if (alerta.tipo !== "TEMPERATURA_FUERA_DE_RANGO") {
+    return { ...base, temperaturaMinima: null, temperaturaMaxima: null };
+  }
   const extremos = await prisma.lecturaFrio.aggregate({
     where: {
       vehiculoId,
@@ -78,10 +104,7 @@ async function conExtremos(
     _max: { temperatura: true },
   });
   return {
-    id: alerta.id,
-    detalle: alerta.detalle,
-    abiertaEn: alerta.createdAt,
-    resueltaEn: alerta.resuelta ? alerta.resueltaEn : null,
+    ...base,
     temperaturaMinima: extremos._min.temperatura?.toNumber() ?? null,
     temperaturaMaxima: extremos._max.temperatura?.toNumber() ?? null,
   };
@@ -108,12 +131,12 @@ export async function obtenerDetalleCalidad(
   const { horas, minutosPorBalde } = CONFIG_PERIODO[periodo];
   const desde = new Date(ahora.getTime() - horas * 60 * 60 * 1000);
 
-  const [empresa, lecturas, ultimaLectura, ultimaPosicion, alertas] = await Promise.all([
+  const [empresa, lecturas, ultimaLectura, ultimaPosicion, alertas, fallas] = await Promise.all([
     // Empresa no está en MODELOS_CON_EMPRESA: el cliente scopeado no la filtra
     // solo, hay que pedirla por id.
     prisma.empresa.findUniqueOrThrow({
       where: { id: empresaId },
-      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true },
+      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true, minutosSinSenalFrio: true },
     }),
     prisma.lecturaFrio.findMany({
       where: { vehiculoId, fechaHora: { gte: desde, lte: ahora } },
@@ -133,6 +156,11 @@ export async function obtenerDetalleCalidad(
     }),
     prisma.alertaFrio.findMany({
       where: { vehiculoId, tipo: "TEMPERATURA_FUERA_DE_RANGO" },
+      orderBy: { createdAt: "desc" },
+      take: MAX_ALERTAS,
+    }),
+    prisma.alertaFrio.findMany({
+      where: { vehiculoId, tipo: { in: TIPOS_FALLA_SENSOR } },
       orderBy: { createdAt: "desc" },
       take: MAX_ALERTAS,
     }),
@@ -158,7 +186,7 @@ export async function obtenerDetalleCalidad(
       minimo: empresa.temperaturaMinimaFrio?.toNumber() ?? null,
       maximo: empresa.temperaturaMaximaFrio?.toNumber() ?? null,
     },
-    conexion: estadoConexion(vehiculo.sensorFrio.ultimaLecturaEn, ahora),
+    conexion: estadoConexion(vehiculo.sensorFrio.ultimaLecturaEn, ahora, empresa.minutosSinSenalFrio),
     ultimaLectura: ultimaLectura
       ? {
           fechaHora: ultimaLectura.fechaHora,
@@ -181,6 +209,7 @@ export async function obtenerDetalleCalidad(
     lecturasEnPeriodo: lecturas.length,
     lecturasSinTemperatura: lecturasNumericas.filter((l) => l.temperatura == null).length,
     excursiones,
+    fallasSensor: await Promise.all(fallas.map((a) => conExtremos(prisma, vehiculoId, a, ahora))),
   };
 }
 
@@ -208,6 +237,8 @@ export type PanelCalidad = {
   desde: Date;
   hasta: Date;
   tarjetas: TarjetaCalidad[];
+  // Última corrida del control de "sin señal"; atrasado = esos avisos no salen.
+  control: { ultimaRevision: Date | null; atrasado: boolean };
 };
 
 /** Todo lo que muestra /calidad, con las tarjetas ordenadas por urgencia. */
@@ -220,16 +251,17 @@ export async function obtenerPanelCalidad(
   const desdeIncidentes = new Date(ahora.getTime() - DIAS_INCIDENTES * 24 * 60 * 60 * 1000);
   const { minutosPorBalde } = CONFIG_PERIODO["24h"];
 
-  const [empresa, vehiculos] = await Promise.all([
+  const [empresa, vehiculos, corrida] = await Promise.all([
     prisma.empresa.findUniqueOrThrow({
       where: { id: empresaId },
-      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true },
+      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true, minutosSinSenalFrio: true },
     }),
     prisma.vehiculo.findMany({
       where: { tieneSensorFrio: true, eliminadoEn: null },
       orderBy: { patente: "asc" },
       include: { sensorFrio: true },
     }),
+    prisma.cronEjecucion.findUnique({ where: { nombre: "sensores-frio" }, select: { ejecutadoEn: true } }),
   ]);
   const rango: Rango = {
     minimo: empresa.temperaturaMinimaFrio?.toNumber() ?? null,
@@ -250,11 +282,10 @@ export async function obtenerPanelCalidad(
           orderBy: { fechaHora: "desc" },
           select: { fechaHora: true, temperatura: true, equipoEncendido: true },
         }),
-        // Abiertas, o resueltas dentro de la última semana.
+        // Abiertas, o resueltas dentro de la última semana (de temperatura y del sensor).
         prisma.alertaFrio.findMany({
           where: {
             vehiculoId: v.id,
-            tipo: "TEMPERATURA_FUERA_DE_RANGO",
             OR: [{ resuelta: false }, { resueltaEn: { gte: desdeIncidentes } }],
           },
           orderBy: { createdAt: "desc" },
@@ -268,12 +299,18 @@ export async function obtenerPanelCalidad(
         equipoEncendido: l.equipoEncendido,
       }));
       const temperaturas = numericas.flatMap((l) => (l.temperatura == null ? [] : [l.temperatura]));
-      const intervalos = alertas.map((a) => ({
+      const deTemperatura = alertas.filter((a) => a.tipo === "TEMPERATURA_FUERA_DE_RANGO");
+      // La franja de temperatura solo marca excursiones, no fallas del sensor.
+      const intervalos = deTemperatura.map((a) => ({
         abiertaEn: a.createdAt,
         resueltaEn: a.resuelta ? a.resueltaEn : null,
       }));
-      const abierta = alertas.find((a) => !a.resuelta) ?? null;
-      const conexion = estadoConexion(v.sensorFrio?.ultimaLecturaEn ?? null, ahora);
+      const abierta = deTemperatura.find((a) => !a.resuelta) ?? null;
+      const conexion = estadoConexion(
+        v.sensorFrio?.ultimaLecturaEn ?? null,
+        ahora,
+        empresa.minutosSinSenalFrio
+      );
       const ultimaLectura = ultima
         ? {
             fechaHora: ultima.fechaHora,
@@ -291,7 +328,8 @@ export async function obtenerPanelCalidad(
           ultimaLectura,
           rango,
           alertaAbiertaDesde: abierta?.createdAt ?? null,
-          incidentes24h: intervalos.filter((i) => i.resueltaEn == null || i.resueltaEn >= desde).length,
+          incidentes24h: alertas.filter((a) => !a.resuelta || (a.resueltaEn != null && a.resueltaEn >= desde))
+            .length,
           ahora,
         }),
         sensorActivo,
@@ -313,5 +351,9 @@ export async function obtenerPanelCalidad(
   // El orden por patente se mantiene dentro de cada nivel (sort estable).
   tarjetas.sort((a, b) => ORDEN_NIVEL.indexOf(a.estado.nivel) - ORDEN_NIVEL.indexOf(b.estado.nivel));
 
-  return { rango, desde, hasta: ahora, tarjetas };
+  const ultimaRevision = corrida?.ejecutadoEn ?? null;
+  const atrasado =
+    !ultimaRevision || ahora.getTime() - ultimaRevision.getTime() > MINUTOS_CONTROL_ATRASADO * 60000;
+
+  return { rango, desde, hasta: ahora, tarjetas, control: { ultimaRevision, atrasado } };
 }

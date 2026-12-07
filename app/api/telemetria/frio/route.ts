@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { scopedPrisma } from "@/lib/tenant-prisma";
-import { evaluarAlertaTemperatura, acumularKmPorOdometro } from "@/lib/frio";
+import {
+  evaluarAlertaTemperatura,
+  evaluarSensorSinTemperatura,
+  resolverSensorSinSenal,
+  acumularKmPorOdometro,
+} from "@/lib/frio";
 import {
   aNumero,
   fechaDeReporte,
@@ -223,12 +228,10 @@ async function procesarMensaje(json: unknown): Promise<Resultado> {
     });
   }
 
-  await evaluarAlertaTemperatura(
-    empresaPrisma,
-    sensor.empresaId,
-    { id: sensor.id, vehiculoId: sensor.vehiculoId },
-    { temperatura, fechaHora }
-  );
+  const equipo = { id: sensor.id, vehiculoId: sensor.vehiculoId };
+  await resolverSensorSinSenal(empresaPrisma, sensor.empresaId, equipo, fechaHora, ahora);
+  await evaluarSensorSinTemperatura(empresaPrisma, sensor.empresaId, equipo, { temperatura, fechaHora });
+  await evaluarAlertaTemperatura(empresaPrisma, sensor.empresaId, equipo, { temperatura, fechaHora });
 
   return responder(
     200,

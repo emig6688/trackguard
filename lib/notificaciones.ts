@@ -158,6 +158,22 @@ export const CATALOGO_NOTIFICACIONES: Partial<Record<TipoNotificacion, InfoTipoN
     usaDiasAviso: false,
     area: "FRIO",
   },
+  SENSOR_FRIO_SIN_SENAL: {
+    label: "Sensor de frío sin señal",
+    disparador:
+      "Cuando un equipo que venía reportando pasa sin enviar nada más tiempo del configurado arriba (equipo, antena, chip o corriente). Se revisa cada 10 minutos y se avisa una sola vez por corte.",
+    destinatarioFijo: null,
+    usaDiasAviso: false,
+    area: "FRIO",
+  },
+  SENSOR_FRIO_SIN_TEMPERATURA: {
+    label: "Falla del sensor de temperatura",
+    disparador:
+      "Cuando el equipo sigue reportando pero sin una temperatura válida durante el tiempo configurado arriba (sensor perdido, sin batería o fuera de alcance).",
+    destinatarioFijo: null,
+    usaDiasAviso: false,
+    area: "FRIO",
+  },
 };
 
 export type ReglaNotificacionInfo = {
@@ -169,10 +185,27 @@ export type ReglaNotificacionInfo = {
 
 const REGLA_VACIA: ReglaNotificacionInfo = { roles: [], canales: [], diasAviso: [], activo: false };
 
+// Las alertas de frío cuidan la mercadería: vienen activas aunque la empresa
+// nunca haya entrado a Parámetros. Apenas guarda su propia regla (incluso
+// desactivada), manda la suya.
+const REGLA_FRIO: ReglaNotificacionInfo = {
+  roles: ["ADMIN", "ENCARGADO_MANTENIMIENTO", "ENCARGADO_LOGISTICA"],
+  canales: ["EMAIL", "EN_APP"],
+  diasAviso: [],
+  activo: true,
+};
+
+export const REGLAS_POR_DEFECTO: Partial<Record<TipoNotificacion, ReglaNotificacionInfo>> = {
+  TEMPERATURA_FUERA_DE_RANGO: REGLA_FRIO,
+  SENSOR_FRIO_SIN_SENAL: REGLA_FRIO,
+  SENSOR_FRIO_SIN_TEMPERATURA: REGLA_FRIO,
+};
+
 /**
  * Config completa (roles adicionales, canales, días de aviso) que la empresa
- * definió para un tipo de notificación. Devuelve una regla "vacía/inactiva"
- * si todavía no se cargó ninguna — nunca dispara nada en ese caso.
+ * definió para un tipo de notificación. Si todavía no cargó ninguna devuelve
+ * la regla por defecto del tipo (solo la tienen las alertas de frío) o una
+ * vacía/inactiva, que nunca dispara nada.
  */
 export async function obtenerReglaNotificacion(
   prisma: ScopedPrismaClient,
@@ -182,7 +215,8 @@ export async function obtenerReglaNotificacion(
   const regla = await prisma.reglaNotificacion.findUnique({
     where: { empresaId_tipo: { empresaId, tipo } },
   });
-  if (!regla || !regla.activo) return REGLA_VACIA;
+  if (!regla) return REGLAS_POR_DEFECTO[tipo] ?? REGLA_VACIA;
+  if (!regla.activo) return REGLA_VACIA;
   return { roles: regla.roles, canales: regla.canales, diasAviso: regla.diasAviso, activo: regla.activo };
 }
 

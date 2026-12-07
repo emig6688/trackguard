@@ -85,7 +85,15 @@ export async function guardarSensorFrio(
 export async function desactivarSensorFrio(vehiculoId: string) {
   const { prisma } = await requireRole(ROLES_ADMIN_MANTENIMIENTO);
 
-  await prisma.sensorFrio.updateMany({ where: { vehiculoId }, data: { activo: false } });
+  await prisma.sensorFrio.updateMany({
+    where: { vehiculoId },
+    data: { activo: false, fueraDeRangoDesde: null, sinTemperaturaDesde: null, sinSenalDesde: null },
+  });
+  // Sin sensor nadie las va a cerrar: no pueden quedar "en curso" para siempre.
+  await prisma.alertaFrio.updateMany({
+    where: { vehiculoId, resuelta: false },
+    data: { resuelta: true, resueltaEn: new Date() },
+  });
   await prisma.vehiculo.update({ where: { id: vehiculoId }, data: { tieneSensorFrio: false } });
 
   revalidatePath(`/vehiculos/${vehiculoId}`);

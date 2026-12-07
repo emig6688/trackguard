@@ -1,12 +1,18 @@
 import { requireEmpresa } from "@/lib/permisos";
 import { BackToDashboard } from "@/components/back-to-dashboard";
-import { CATALOGO_NOTIFICACIONES, AREAS_PARAMETROS, type AreaParametro } from "@/lib/notificaciones";
+import {
+  CATALOGO_NOTIFICACIONES,
+  AREAS_PARAMETROS,
+  REGLAS_POR_DEFECTO,
+  type AreaParametro,
+} from "@/lib/notificaciones";
 import { ReglaNotificacionForm } from "@/components/notificaciones/regla-notificacion-form";
 import { MontoAutorizacionForm } from "@/components/notificaciones/monto-autorizacion-form";
 import { AutoAprobacionMecanicosForm } from "@/components/notificaciones/auto-aprobacion-mecanicos-form";
 import { actualizarMontoAutorizacionCompraMecanico } from "@/app/_actions/reglasNotificacion";
 import { ChecklistTemplateForm } from "@/components/notificaciones/checklist-template-form";
 import { TemperaturaFrioForm } from "@/components/notificaciones/temperatura-frio-form";
+import { FallasSensorFrioForm } from "@/components/notificaciones/fallas-sensor-frio-form";
 import { formatearFechaHora } from "@/lib/fecha";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -137,6 +143,7 @@ export default async function NotificacionesPage() {
           )}
 
           {area === "FRIO" && (
+            <>
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Rango de temperatura</CardTitle>
@@ -153,12 +160,29 @@ export default async function NotificacionesPage() {
                 />
               </CardContent>
             </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Fallas del sensor</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="mb-3 text-sm text-muted-foreground">
+                  Cuánto esperar antes de avisar que un sensor dejó de funcionar. A quién se le
+                  avisa y por qué canal se elige abajo, en cada alerta.
+                </p>
+                <FallasSensorFrioForm
+                  sinSenalInicial={empresa.minutosSinSenalFrio}
+                  sinTemperaturaInicial={empresa.minutosSinTemperaturaFrio}
+                  avisarRecuperacionInicial={empresa.avisarRecuperacionFrio}
+                />
+              </CardContent>
+            </Card>
+            </>
           )}
 
           {(tiposPorArea.get(area) ?? []).map((tipo) => {
             const info = CATALOGO_NOTIFICACIONES[tipo];
             if (!info) return null;
-            const regla = reglaPorTipo.get(tipo);
+            const regla = reglaPorTipo.get(tipo) ?? REGLAS_POR_DEFECTO[tipo];
             return (
               <Card key={tipo}>
                 <CardHeader>

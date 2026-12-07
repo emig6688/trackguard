@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ConexionBadge } from "@/components/calidad/conexion-badge";
 import { TemperaturaChart } from "@/components/calidad/temperatura-chart";
+import { ETIQUETA_INCIDENTE } from "@/components/calidad/etiquetas";
 import { formatearFechaHora } from "@/lib/fecha";
 import { obtenerDetalleCalidad, periodoDeParametro } from "@/lib/calidad";
 import { textoDuracion, textoMinutos } from "@/lib/telemetria-frio";
@@ -252,6 +253,48 @@ export default async function CalidadVehiculoPage({
             La alerta se abre cuando la temperatura lleva el tiempo configurado en Parámetros fuera
             de rango; la hora y la duración cuentan desde que la temperatura salió del rango.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Historial de fallas del sensor</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {detalle.fallasSensor.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Este sensor no tiene fallas registradas.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Estado</TableHead>
+                  <TableHead>Falla</TableHead>
+                  <TableHead>Desde</TableHead>
+                  <TableHead>Resuelta</TableHead>
+                  <TableHead>Duración</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {detalle.fallasSensor.map((f) => (
+                  <TableRow key={f.id}>
+                    <TableCell>
+                      {f.resueltaEn ? (
+                        <Badge variant="success">Resuelta</Badge>
+                      ) : (
+                        <Badge variant="destructive">En curso</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell>{ETIQUETA_INCIDENTE[f.tipo]}</TableCell>
+                    <TableCell>{formatearFechaHora(f.abiertaEn)}</TableCell>
+                    <TableCell>{f.resueltaEn ? formatearFechaHora(f.resueltaEn) : "—"}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {f.resueltaEn ? textoDuracion(f.abiertaEn, f.resueltaEn) : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
     </div>
