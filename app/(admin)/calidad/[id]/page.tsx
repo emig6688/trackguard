@@ -10,6 +10,9 @@ import { ETIQUETA_INCIDENTE } from "@/components/calidad/etiquetas";
 import { formatearFechaHora } from "@/lib/fecha";
 import { obtenerDetalleCalidad, periodoDeParametro } from "@/lib/calidad";
 import { textoDuracion, textoMinutos } from "@/lib/telemetria-frio";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const PERIODOS = [
   { valor: "24h", label: "Últimas 24 horas" },
@@ -42,6 +45,11 @@ export default async function CalidadVehiculoPage({
       (rango.maximo != null && ultimaLectura.temperatura > rango.maximo));
   const hayRango = rango.minimo != null || rango.maximo != null;
   const alertasAbiertas = detalle.excursiones.filter((e) => e.resueltaEn == null);
+  // Fecha argentina (AAAA-MM-DD) para los campos del informe: última semana.
+  const diaArgentino = (fecha: Date) =>
+    fecha.toLocaleDateString("en-CA", { timeZone: "America/Argentina/Buenos_Aires" });
+  const hoy = diaArgentino(detalle.hasta);
+  const haceUnaSemana = diaArgentino(new Date(detalle.hasta.getTime() - 6 * 24 * 3600 * 1000));
   const filasTabla = [...puntos].filter((p) => p.promedio != null).reverse().slice(0, 48);
 
   return (
@@ -120,6 +128,31 @@ export default async function CalidadVehiculoPage({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Informe de temperatura (PDF)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <form action="/api/export/temperatura-pdf" method="get" className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="vehiculoId" value={detalle.vehiculo.id} />
+            <div className="space-y-1.5">
+              <Label htmlFor="desde">Desde</Label>
+              <Input id="desde" name="desde" type="date" defaultValue={haceUnaSemana} max={hoy} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hasta">Hasta</Label>
+              <Input id="hasta" name="hasta" type="date" defaultValue={hoy} max={hoy} required />
+            </div>
+            <Button type="submit" size="sm">
+              Descargar PDF
+            </Button>
+          </form>
+          <p className="text-xs text-muted-foreground">
+            Resumen, gráfico, incidentes y registro hora por hora. Hasta 31 días.
+          </p>
+        </CardContent>
+      </Card>
 
       {detalle.ultimaPosicion && (
         <p className="text-sm text-muted-foreground">
