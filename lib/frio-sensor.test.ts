@@ -5,7 +5,7 @@ import {
   resolverSensorSinSenal,
   revisarSensoresSinSenal,
 } from "@/lib/frio";
-import { obtenerPanelCalidad } from "@/lib/calidad";
+import { obtenerPanelCalidad, obtenerResumenFrio } from "@/lib/calidad";
 import { estadoConexion } from "@/lib/telemetria-frio";
 import { crearEmpresaDePrueba, crearUsuarioDePrueba, borrarEmpresaDePrueba } from "@/lib/test-fixtures";
 import type { ScopedPrismaClient } from "@/lib/tenant-prisma";
@@ -155,5 +155,20 @@ describe("alertas de falla del sensor de frío", () => {
     expect(estadoConexion(hace(90), AHORA).estado).toBe("SIN_SENAL");
     expect(estadoConexion(hace(90), AHORA, 120).estado).toBe("DEMORADO");
     expect(estadoConexion(hace(20), AHORA, 15).estado).toBe("SIN_SENAL");
+  });
+
+  it("el resumen del Dashboard dice lo mismo que el panel de Calidad y omite los desactivados", async () => {
+    const { vehiculo: apagado } = await crearEquipo(hace(5), { activo: false });
+
+    const panel = await obtenerPanelCalidad(prisma, empresaId, AHORA);
+    const resumen = await obtenerResumenFrio(prisma, empresaId, AHORA);
+
+    const deCalidad = panel.tarjetas
+      .filter((t) => t.sensorActivo)
+      .map((t) => [t.vehiculo.patente, t.estado.nivel, t.estado.detalle]);
+    expect(deCalidad.length).toBeGreaterThan(0);
+    expect(resumen.camiones.map((c) => [c.vehiculo.patente, c.estado.nivel, c.estado.detalle])).toEqual(deCalidad);
+    expect(resumen.camiones.map((c) => c.vehiculo.id)).not.toContain(apagado.id);
+    expect(resumen.control).toEqual(panel.control);
   });
 });

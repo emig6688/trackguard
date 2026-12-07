@@ -12,7 +12,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { requireEmpresa } from "@/lib/permisos";
+import { requireEmpresa, ROLES_CALIDAD } from "@/lib/permisos";
+import { obtenerResumenFrio } from "@/lib/calidad";
+import { ResumenFrioCard } from "@/components/dashboard/resumen-frio";
 import {
   condicionOTAtrasada,
   condicionOTSinFechaEstimada,
@@ -94,6 +96,10 @@ function StatCard({
 export default async function DashboardPage() {
   const { user: session, prisma } = await requireEmpresa();
   const empresaId = session.empresaId!;
+
+  const resumenFrio = ROLES_CALIDAD.includes(session.rol)
+    ? await obtenerResumenFrio(prisma, empresaId)
+    : null;
 
   const documentos = await prisma.documento.findMany({
     where: { activo: true, eliminadoEn: null },
@@ -290,6 +296,8 @@ export default async function DashboardPage() {
         </div>
         <BotonResumenVoz texto={resumenMatutino} />
       </div>
+
+      {resumenFrio && resumenFrio.camiones.length > 0 && <ResumenFrioCard resumen={resumenFrio} />}
 
       <Card>
         <CardHeader>

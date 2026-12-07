@@ -1,14 +1,5 @@
 import Link from "next/link";
-import {
-  CircleCheck,
-  CircleDashed,
-  CircleOff,
-  History,
-  OctagonAlert,
-  TriangleAlert,
-  WifiOff,
-  type LucideIcon,
-} from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { requireEmpresa, ROLES_CALIDAD } from "@/lib/permisos";
 import { Card, CardContent } from "@/components/ui/card";
 import { AutoActualizar } from "@/components/calidad/auto-actualizar";
@@ -16,33 +7,11 @@ import { ConexionBadge } from "@/components/calidad/conexion-badge";
 import { ESTILO_EQUIPO, ESTILO_TEMPERATURA, FranjaEstado } from "@/components/calidad/franja-estado";
 import { TemperaturaChart } from "@/components/calidad/temperatura-chart";
 import { obtenerPanelCalidad, type PanelCalidad, type TarjetaCalidad } from "@/lib/calidad";
-import { estaFueraDeRango, type NivelFrio, type Rango } from "@/lib/estado-frio";
+import { estaFueraDeRango, type Rango } from "@/lib/estado-frio";
 import { formatearFechaHora } from "@/lib/fecha";
 import { textoDuracion } from "@/lib/telemetria-frio";
 import { ETIQUETA_INCIDENTE } from "@/components/calidad/etiquetas";
-
-const ROJO = "bg-destructive/10 text-destructive border-destructive/40";
-const AMARILLO = "bg-warning/15 text-warning-foreground border-warning/50 dark:text-warning";
-const VERDE = "bg-success/10 text-success border-success/40";
-const GRIS = "bg-muted text-muted-foreground border-border";
-
-// Cada estado lleva ícono y texto además del color.
-const ESTILO_NIVEL: Record<NivelFrio, { icono: LucideIcon; clase: string }> = {
-  PROBLEMA: { icono: OctagonAlert, clase: ROJO },
-  SIN_SENAL: { icono: WifiOff, clase: ROJO },
-  ATENCION: { icono: TriangleAlert, clase: AMARILLO },
-  HUBO: { icono: History, clase: AMARILLO },
-  SIN_DATOS: { icono: CircleDashed, clase: GRIS },
-  OK: { icono: CircleCheck, clase: VERDE },
-  INACTIVO: { icono: CircleOff, clase: GRIS },
-};
-
-const GRUPOS: { titulo: string; niveles: NivelFrio[]; icono: LucideIcon; clase: string }[] = [
-  { titulo: "Con problema ahora", niveles: ["PROBLEMA"], icono: OctagonAlert, clase: ROJO },
-  { titulo: "Para revisar", niveles: ["SIN_SENAL", "ATENCION", "SIN_DATOS"], icono: TriangleAlert, clase: AMARILLO },
-  { titulo: "Hubo inconvenientes (24 h)", niveles: ["HUBO"], icono: History, clase: AMARILLO },
-  { titulo: "En orden", niveles: ["OK"], icono: CircleCheck, clase: VERDE },
-];
+import { AMARILLO, ESTILO_NIVEL, GRIS, GRUPOS } from "@/components/calidad/estilos-nivel";
 
 const grados = (v: number | null) => (v == null ? "—" : `${v.toLocaleString("es-AR")}°`);
 

@@ -217,6 +217,36 @@ const HORAS_PANEL = 24;
 const DIAS_INCIDENTES = 7;
 const INCIDENTES_EN_TARJETA = 3;
 
+type LecturaActual = { fechaHora: Date; temperatura: number | null; equipoEncendido: boolean | null };
+
+// La usan el panel de Calidad y el resumen del Dashboard, para que las dos
+// pantallas nunca digan cosas distintas del mismo camión.
+function estadoDelVehiculo(datos: {
+  sensor: { activo: boolean; ultimaLecturaEn: Date | null } | null;
+  minutosSinSenal: number;
+  ultimaLectura: LecturaActual | null;
+  rango: Rango;
+  alertas: { tipo: TipoNotificacion; createdAt: Date; resuelta: boolean; resueltaEn: Date | null }[];
+  desde24h: Date;
+  ahora: Date;
+}) {
+  const { sensor, ultimaLectura, rango, alertas, desde24h, ahora } = datos;
+  const sensorActivo = sensor?.activo ?? false;
+  const conexion = estadoConexion(sensor?.ultimaLecturaEn ?? null, ahora, datos.minutosSinSenal);
+  const abierta = alertas.find((a) => a.tipo === "TEMPERATURA_FUERA_DE_RANGO" && !a.resuelta);
+  const estado = evaluarEstadoFrio({
+    sensorActivo,
+    conexion,
+    ultimaLectura,
+    rango,
+    alertaAbiertaDesde: abierta?.createdAt ?? null,
+    incidentes24h: alertas.filter((a) => !a.resuelta || (a.resueltaEn != null && a.resueltaEn >= desde24h))
+      .length,
+    ahora,
+  });
+  return { estado, conexion, sensorActivo };
+}
+
 export type TarjetaCalidad = {
   vehiculo: { id: string; patente: string };
   estado: EstadoFrio;
@@ -305,12 +335,6 @@ export async function obtenerPanelCalidad(
         abiertaEn: a.createdAt,
         resueltaEn: a.resuelta ? a.resueltaEn : null,
       }));
-      const abierta = deTemperatura.find((a) => !a.resuelta) ?? null;
-      const conexion = estadoConexion(
-        v.sensorFrio?.ultimaLecturaEn ?? null,
-        ahora,
-        empresa.minutosSinSenalFrio
-      );
       const ultimaLectura = ultima
         ? {
             fechaHora: ultima.fechaHora,
@@ -318,20 +342,19 @@ export async function obtenerPanelCalidad(
             equipoEncendido: ultima.equipoEncendido,
           }
         : null;
-      const sensorActivo = v.sensorFrio?.activo ?? false;
+      const { estado, conexion, sensorActivo } = estadoDelVehiculo({
+        sensor: v.sensorFrio,
+        minutosSinSenal: empresa.minutosSinSenalFrio,
+        ultimaLectura,
+        rango,
+        alertas,
+        desde24h: desde,
+        ahora,
+      });
 
       return {
         vehiculo: { id: v.id, patente: v.patente },
-        estado: evaluarEstadoFrio({
-          sensorActivo,
-          conexion,
-          ultimaLectura,
-          rango,
-          alertaAbiertaDesde: abierta?.createdAt ?? null,
-          incidentes24h: alertas.filter((a) => !a.resuelta || (a.resueltaEn != null && a.resueltaEn >= desde))
-            .length,
-          ahora,
-        }),
+        estado,
         sensorActivo,
         conexion,
         ultimaLectura,
@@ -351,9 +374,86 @@ export async function obtenerPanelCalidad(
   // El orden por patente se mantiene dentro de cada nivel (sort estable).
   tarjetas.sort((a, b) => ORDEN_NIVEL.indexOf(a.estado.nivel) - ORDEN_NIVEL.indexOf(b.estado.nivel));
 
+  return { rango, desde, hasta: ahora, tarjetas, control: controlDeSensores(corrida, ahora) };
+}
+
+function controlDeSensores(corrida: { ejecutadoEn: Date } | null, ahora: Date): PanelCalidad["control"] {
   const ultimaRevision = corrida?.ejecutadoEn ?? null;
   const atrasado =
     !ultimaRevision || ahora.getTime() - ultimaRevision.getTime() > MINUTOS_CONTROL_ATRASADO * 60000;
+  return { ultimaRevision, atrasado };
+}
 
-  return { rango, desde, hasta: ahora, tarjetas, control: { ultimaRevision, atrasado } };
+export type ResumenFrio = {
+  camiones: {
+    vehiculo: { id: string; patente: string };
+    estado: EstadoFrio;
+    temperatura: number | null;
+    // false = la temperatura es la última conocida, no la actual.
+    temperaturaVigente: boolean;
+  }[];
+  control: PanelCalidad["control"];
+};
+
+/**
+ * Versión liviana del panel para el Dashboard: mismo estado por camión, sin
+ * traer las lecturas del día. Omite los sensores desactivados.
+ */
+export async function obtenerResumenFrio(
+  prisma: ScopedPrismaClient,
+  empresaId: string,
+  ahora: Date = new Date()
+): Promise<ResumenFrio> {
+  const desde = new Date(ahora.getTime() - HORAS_PANEL * 60 * 60 * 1000);
+
+  const [empresa, vehiculos, corrida] = await Promise.all([
+    prisma.empresa.findUniqueOrThrow({
+      where: { id: empresaId },
+      select: { temperaturaMinimaFrio: true, temperaturaMaximaFrio: true, minutosSinSenalFrio: true },
+    }),
+    prisma.vehiculo.findMany({
+      where: { tieneSensorFrio: true, eliminadoEn: null, sensorFrio: { activo: true } },
+      orderBy: { patente: "asc" },
+      include: { sensorFrio: true },
+    }),
+    prisma.cronEjecucion.findUnique({ where: { nombre: "sensores-frio" }, select: { ejecutadoEn: true } }),
+  ]);
+  const rango: Rango = {
+    minimo: empresa.temperaturaMinimaFrio?.toNumber() ?? null,
+    maximo: empresa.temperaturaMaximaFrio?.toNumber() ?? null,
+  };
+
+  const camiones = await Promise.all(
+    vehiculos.map(async (v) => {
+      const [ultima, alertas] = await Promise.all([
+        prisma.lecturaFrio.findFirst({
+          where: { vehiculoId: v.id },
+          orderBy: { fechaHora: "desc" },
+          select: { fechaHora: true, temperatura: true, equipoEncendido: true },
+        }),
+        prisma.alertaFrio.findMany({
+          where: { vehiculoId: v.id, OR: [{ resuelta: false }, { resueltaEn: { gte: desde } }] },
+        }),
+      ]);
+      const ultimaLectura = ultima ? { ...ultima, temperatura: ultima.temperatura?.toNumber() ?? null } : null;
+      const { estado, conexion } = estadoDelVehiculo({
+        sensor: v.sensorFrio,
+        minutosSinSenal: empresa.minutosSinSenalFrio,
+        ultimaLectura,
+        rango,
+        alertas,
+        desde24h: desde,
+        ahora,
+      });
+      return {
+        vehiculo: { id: v.id, patente: v.patente },
+        estado,
+        temperatura: ultimaLectura?.temperatura ?? null,
+        temperaturaVigente: conexion.estado !== "SIN_SENAL",
+      };
+    })
+  );
+  camiones.sort((a, b) => ORDEN_NIVEL.indexOf(a.estado.nivel) - ORDEN_NIVEL.indexOf(b.estado.nivel));
+
+  return { camiones, control: controlDeSensores(corrida, ahora) };
 }
